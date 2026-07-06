@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useUser } from '@clerk/react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import { FaGithub, FaExternalLinkAlt, FaTrash, FaEdit } from 'react-icons/fa';
+import { useParams, useNavigate, Link, useOutletContext } from 'react-router-dom';
+import { FaGithub, FaExternalLinkAlt, FaTrash, FaEdit, FaHeart } from 'react-icons/fa';
 import { apiRequest } from '../services/api';
 
 const ProjectDetails = () => {
@@ -13,6 +13,21 @@ const ProjectDetails = () => {
 
   const { user } = useUser();
   const currentUserEmail = user?.primaryEmailAddress?.emailAddress;
+
+  const { favorites, setFavorites } = useOutletContext();
+  const isFavorite = favorites.includes(project?.id);
+
+  const handleFavoriteClick = () => {
+    setFavorites((prevFavorites) => {
+      if (prevFavorites.includes(project.id)) {
+        // אם ה-ID כבר במערך -> נסיר אותו
+        return prevFavorites.filter((id) => id !== project.id);
+      } else {
+        // אם ה-ID לא במערך -> נוסיף אותו
+        return [...prevFavorites, project.id];
+      }
+    });
+  };
 
   useEffect(() => {
     const fetchProject = async () => {
@@ -104,6 +119,16 @@ const ProjectDetails = () => {
                     <FaExternalLinkAlt /> <span>Live Demo</span>
                   </a>
                 )}
+
+                <button
+                  onClick={handleFavoriteClick}
+                  className={`axl-btn pink ${isFavorite ? 'is-fav' : ''}`}
+                  type="button"
+                >
+                  {/* אפשר לשנות את הסטייל של הלב או הטקסט לפי האם הוא מסומן */}
+                  <FaHeart style={{ color: isFavorite ? 'red' : 'inherit' }} />
+                  <span>{isFavorite ? 'Love It!' : 'Fav'}</span>
+                </button>
               </div>
 
               {/* צד שני - פעולות עריכה ומחיקה (רק ליוצר) */}
