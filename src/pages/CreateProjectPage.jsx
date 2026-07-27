@@ -7,12 +7,13 @@ import { useUser, useAuth } from '@clerk/react';
 const ProjectFormPage = () => {
   const { user, isSignedIn, isLoaded } = useUser();
   const { getToken } = useAuth();
-
   const navigate = useNavigate();
 
-  // שליפת ה-ID מה-URL (יהיה קיים רק בניתוב של העריכה)
   const { id } = useParams();
-  const isEditMode = Boolean(id); // משתנה בוליאני שיעזור לנו לדעת באיזה מצב אנחנו
+  const isEditMode = Boolean(id);
+
+  // 1. הוספנו סטייט שבודק הרשאות (מתחיל כ-true רק במצב עריכה)
+  const [isCheckingAuth, setIsCheckingAuth] = useState(isEditMode);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -20,39 +21,55 @@ const ProjectFormPage = () => {
   const [githubLink, setGithubLink] = useState('');
   const [website, setWebsite] = useState('');
 
-  // משיכת הנתונים הקיימים אם אנחנו במצב עריכה
   useEffect(() => {
     const fetchProjectData = async () => {
-      // הוספתי גם בדיקה ל-id כדי למנוע קריאת רשת שגויה אם ה-id חסר
       if (isEditMode && id) {
         try {
           const data = await apiRequest(`/api/projects/${id}`);
 
-          // אכלוס אוטומטי של כל האינפוטים
+          console.log("🚀 Project data from DB:", data);
+          console.log("👤 Current Clerk User ID:", user.id);
+
+          // 2. הבדיקה הקריטית: האם המשתמש המחובר הוא בעלי הפרויקט?
+          // חשוב: תשנה את 'data.userId' לשם השדה האמיתי שמייצג את המזהה במסד הנתונים שלך 
+          // (למשל: data.email, data.authorId או data.clerk_id)
+          const projectOwnerIdentifier = data.email;
+
+          if (projectOwnerIdentifier !== user?.primaryEmailAddress?.emailAddress) {
+            console.warn("ניסיון גישה לפרויקט שאינו של המשתמש");
+            navigate('/', { replace: true }); // מעיף אותו החוצה ולא מאפשר לו לחזור עם כפתור 'אחורה' בדפדפן
+            return; // עוצרים את המשך הפונקציה
+          }
+
           setTitle(data.title || '');
           setDescription(data.description || '');
           setImg(data.img || '');
           setGithubLink(data.githubLink || '');
           setWebsite(data.website || '');
+
+          // 3. אישרנו שהפרויקט שלו - אפשר להסיר את מסך הטעינה
+          setIsCheckingAuth(false);
+
         } catch (error) {
-          // apiRequest תזרוק שגיאה במקרה של בעיית רשת או סטטוס שגיאה מהשרת
           console.error("שגיאה בשליפת פרטי הפרויקט:", error.message);
+          navigate('/', { replace: true });
         }
       }
     };
 
-    fetchProjectData();
-  }, [id, isEditMode]);
-
+    // 4. אנחנו מריצים את השליפה רק אחרי ש-Clerk נטען ויש לנו אובייקט user להשוות מולו
+    if (isLoaded && isSignedIn) {
+      if (isEditMode) {
+        fetchProjectData();
+      } else {
+        setIsCheckingAuth(false); // במצב יצירה אין מה לבדוק
+      }
+    }
+  }, [id, isEditMode, isLoaded, isSignedIn, user, navigate]);
 
   const submitForm = async (e) => {
     e.preventDefault();
     const token = await getToken();
-
-    // חילוץ האימייל של המשתמש המחובר מתוך Clerk
-    // const userEmail = user?.primaryEmailAddress?.emailAddress || '';
-    // console.log("Token generated:", token); // <-- תוסיף את השורה הזו
-
 
     const projectData = {
       title,
@@ -60,13 +77,8 @@ const ProjectFormPage = () => {
       img,
       githubLink,
       website,
-      // author: user?.fullName || 'Anonymous',
-      // email: userEmail // הוספת האימייל לפיילוד
     };
 
-    console.log("Data being sent to Backend:", projectData);
-
-    // הגדרת הנתיב היחסי והמתודה לפי המצב (יצירה או עריכה)
     const apiPath = isEditMode
       ? `/api/projects/edit/${id}`
       : `/api/projects/create`;
@@ -74,28 +86,23 @@ const ProjectFormPage = () => {
     const fetchMethod = isEditMode ? 'PUT' : 'POST';
 
     try {
-      // שימוש ב-apiRequest עם הנתיב וההגדרות
       await apiRequest(apiPath, {
         method: fetchMethod,
-        // headers: { 'Content-Type': 'application/json' },
         headers: {
           'Content-Type': 'application/json',
-          // 3. מצרפים את הטוקן להדר (Header) של הבקשה
           'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify(projectData),
       });
 
-      // אם הגענו לכאן, הבקשה הצליחה
       navigate('/');
     } catch (error) {
-      // apiRequest תתפוס גם שגיאות רשת וגם שגיאות שרת (response.ok === false)
       console.error("שגיאה בשליחת הנתונים:", error.message);
     }
   };
 
-
   const handleFileChange = async (event) => {
+    // ... השארתי ללא שינוי ...
     const file = event.target.files[0];
     if (!file) return;
 
@@ -120,11 +127,12 @@ const ProjectFormPage = () => {
     }
   };
 
-  if (!isLoaded) {
+  // 5. הוספנו את isCheckingAuth כדי להציג את האנימציה גם בזמן שאנחנו מוודאים הרשאות
+  if (!isLoaded || isCheckingAuth) {
     return (
       <div className="axl-status-wrapper">
         <div className="axl-loading-pulse"></div>
-        <p className="axl-status-text">טוען נתוני משתמש...</p>
+        <p className="axl-status-text">טוען נתונים ומוודא הרשאות...</p>
       </div>
     );
   }
@@ -142,6 +150,7 @@ const ProjectFormPage = () => {
 
   return (
     <div className="axl-form-container">
+      {/* ... ה-JSX של הטופס ללא שינוי ... */}
       <h1 className="axl-form-title">
         {isEditMode ? 'Edit Project' : 'Create a New Project'}
       </h1>
