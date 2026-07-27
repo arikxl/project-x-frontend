@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useUser } from '@clerk/react';
 import { apiRequest } from '../services/api';
+import { useUser, useAuth } from '@clerk/react';
 
 const ProjectFormPage = () => {
   const { user, isSignedIn, isLoaded } = useUser();
+  const { getToken } = useAuth();
+
   const navigate = useNavigate();
 
   // שליפת ה-ID מה-URL (יהיה קיים רק בניתוב של העריכה)
@@ -45,9 +47,12 @@ const ProjectFormPage = () => {
 
   const submitForm = async (e) => {
     e.preventDefault();
+    const token = await getToken();
 
     // חילוץ האימייל של המשתמש המחובר מתוך Clerk
-    const userEmail = user?.primaryEmailAddress?.emailAddress || '';
+    // const userEmail = user?.primaryEmailAddress?.emailAddress || '';
+    // console.log("Token generated:", token); // <-- תוסיף את השורה הזו
+
 
     const projectData = {
       title,
@@ -55,8 +60,8 @@ const ProjectFormPage = () => {
       img,
       githubLink,
       website,
-      author: user?.fullName || 'Anonymous',
-      email: userEmail // הוספת האימייל לפיילוד
+      // author: user?.fullName || 'Anonymous',
+      // email: userEmail // הוספת האימייל לפיילוד
     };
 
     console.log("Data being sent to Backend:", projectData);
@@ -72,7 +77,12 @@ const ProjectFormPage = () => {
       // שימוש ב-apiRequest עם הנתיב וההגדרות
       await apiRequest(apiPath, {
         method: fetchMethod,
-        headers: { 'Content-Type': 'application/json' },
+        // headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          // 3. מצרפים את הטוקן להדר (Header) של הבקשה
+          'Authorization': `Bearer ${token}`
+        },
         body: JSON.stringify(projectData),
       });
 

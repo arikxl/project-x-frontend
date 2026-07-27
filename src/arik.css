@@ -386,6 +386,10 @@ header nav {
   object-fit: cover;
 }
 
+.axl-image-wrapper img{
+  width: 100%;
+}
+
 .axl-project-card-content {
   position: absolute;
   top: 50%;
